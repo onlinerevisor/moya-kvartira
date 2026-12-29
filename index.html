@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Моя квартира">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<title>Моя квартира</title>
+<style>
+body{font-family:-apple-system,sans-serif;margin:0;background:#f2f2f2;color:#333;padding-bottom:40px}
+header{background:#dce9de;padding:14px;text-align:center;font-size:20px;font-weight:700}
+main{padding:12px;max-width:560px;margin:auto}
+input,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;border:0;border-radius:12px;font-size:16px}
+input{background:#fff}button{background:#159947;color:#fff;font-weight:600}
+button.gray{background:#888}.card{background:#fff;border-radius:16px;padding:12px;margin:8px 0}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cell{text-align:center;padding:12px 0;border-radius:10px;background:#dff3e4;font-size:17px}
+.cell.out{background:transparent;color:#bbb}.cell.busy{background:#ff9800;color:#fff}.cell.paid{background:#e53935;color:#fff}
+.cell.today{outline:2px solid #ffc107}.nav{display:flex;align-items:center;justify-content:space-between;font-size:20px;color:#159947}
+.nav span{padding:8px 18px;cursor:pointer}.small{color:#888;font-size:13px}.err{color:#e53935}
+</style></head><body>
+<header>Моя квартира</header><main id="app"></main>
+<script>
+const $=id=>document.getElementById(id), app=$('app');
+let S=JSON.parse(localStorage.getItem('mk')||'{}'), DB=null, month=new Date(); month.setDate(1);
+const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const b64e=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+async function key(pass,salt){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+async function gh(method,body){const r=await fetch('https://api.github.com/repos/onlinerevisor/apart-sync/contents/bookings.enc.json',
+ {method,headers:{Authorization:'Bearer '+S.token,Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined});
+ if(r.status===404)return null; if(!r.ok)throw new Error('GitHub '+r.status); return r.json();}
+async function download(){const o=await gh('GET'); if(!o)throw new Error('База не найдена');
+ const enc=JSON.parse(new TextDecoder().decode(b64d(o.content.replace(/\n/g,''))));
+ const k=await key(S.pass,b64d(enc.salt));
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(enc.iv)},k,b64d(enc.data));
+ DB=JSON.parse(new TextDecoder().decode(plain));}
+async function upload(){const o=await gh('GET');const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const k=await key(S.pass,salt);
+ const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(DB)));
+ const enc={app:'apart-sync',version:1,updated:Date.now(),salt:b64e(salt),iv:b64e(iv),data:b64e(data)};
+ await gh('PUT',{message:'sync bookings',content:btoa(unescape(encodeURIComponent(JSON.stringify(enc)))),sha:o?o.sha:undefined});}
+function apt(){return DB.apartments.find(a=>a.uuid===S.bound);}
+function bookings(){const a=apt();return DB.bookings.filter(b=>b.apt===a.id&&b.status!=='Отменена').sort((x,y)=>x.checkin<y.checkin?-1:1);}
+const iso=d=>d.toISOString().slice(0,10), ru=s=>s.split('-').reverse().join('.');
+function setup(msg){app.innerHTML=`<p>Введите данные, полученные от владельца квартир. Телефон будет привязан к одной квартире.</p>
+ <input id=t type=password placeholder="Токен GitHub" value="${S.token||''}">
+ <input id=p type=password placeholder="Пароль синхронизации" value="${S.pass||''}">
+ <input id=c placeholder="Код квартиры (8 символов)" autocapitalize=characters>
+ <button onclick="connect()">Подключить</button><p class=err>${msg||''}</p>
+ <p class=small>На iPhone: откройте эту страницу в Safari, нажмите «Поделиться» → «На экран Домой» — появится иконка приложения.</p>`;}
+async function connect(){S.token=$('t').value.trim();S.pass=$('p').value;const code=$('c').value.trim().toLowerCase().replace(/-/g,'');
+ try{await download();const a=DB.apartments.find(a=>a.uuid.replace(/-/g,'').toLowerCase().startsWith(code));
+  if(!a)return setup('Квартира с таким кодом не найдена');
+  S.bound=a.uuid;localStorage.setItem('mk',JSON.stringify(S));render();
+ }catch(e){setup('Ошибка: '+e.message);}}
+function render(){const a=apt();if(!a)return setup('Квартира не найдена, подключитесь заново');
+ const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),shift=(first.getDay()+6)%7;
+ const bs=bookings();let cells='';
+ ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(d=>cells+=`<div class=cell style="background:transparent;font-size:13px">${d}</div>`);
+ for(let i=0;i<42;i++){const d=new Date(y,m,1-shift+i),ds=iso(d),occ=bs.find(b=>ds>=b.checkin&&ds<b.checkout);
+  cells+=`<div class="cell ${d.getMonth()!==m?'out':''} ${occ?(occ.deposit_paid?'paid':'busy'):''} ${ds===iso(new Date())?'today':''}">${d.getDate()}</div>`;}
+ const mn=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+ app.innerHTML=`<div class=card><b>${a.name}</b><div class=small>${a.address||''}</div></div>
+ <div class=nav><span onclick="month.setMonth(month.getMonth()-1);render()">&lt;</span><b>${mn[m]} ${y}</b><span onclick="month.setMonth(month.getMonth()+1);render()">&gt;</span></div>
+ <div class=grid>${cells}</div>
+ <h3>Бронирования</h3>${bs.length?bs.map(b=>`<div class=card><b>${b.guest}</b> · ${ru(b.checkin)} ${b.checkin_time||''} — ${ru(b.checkout)} ${b.checkout_time||''}<div class=small>${b.total} ₽ · предоплата ${b.prepay} ₽ · ${b.status}${b.deposit_paid?' · залог внесён':''}</div></div>`).join(''):'<p>Нет броней</p>'}
+ <h3>Новая бронь</h3><input id=g placeholder="Гость (имя)"><input id=ph placeholder="Телефон" type=tel>
+ <label class=small>Заезд</label><input id=ci type=date><label class=small>Выезд</label><input id=co type=date>
+ <button onclick="add()">Добавить бронь</button>
+ <button class=gray onclick="sync()">🔄 Синхронизировать</button><p class=small id=st></p>`;}
+async function add(){const a=apt(),ci=$('ci').value,co=$('co').value,g=$('g').value.trim();
+ if(!g||!ci||!co||co<=ci)return alert('Заполните гостя и даты, выезд позже заезда');
+ if(bookings().some(b=>ci<b.checkout&&co>b.checkin))return alert('Период пересекается с другой бронью');
+ const nights=(new Date(co)-new Date(ci))/86400000;
+ DB.bookings.push({apt:a.id,uuid:crypto.randomUUID(),updated:Date.now(),guest:g,phone:$('ph').value,checkin:ci,checkout:co,
+  checkin_time:'14:00',checkout_time:'12:00',status:'Подтверждена',comment:'',price:a.price,total:nights*a.price,prepay:0,deposit:a.deposit,guests:2,deposit_paid:0});
+ try{await upload();render();}catch(e){alert('Ошибка отправки: '+e.message);}}
+async function sync(){$('st').textContent='Синхронизирую…';try{await download();render();}catch(e){$('st').textContent='Ошибка: '+e.message;}}
+(async()=>{if(S.bound&&S.token){try{await download();render();return;}catch(e){}}setup();})();
+</script></body></html>
