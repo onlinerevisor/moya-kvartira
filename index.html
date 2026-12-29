@@ -63,7 +63,10 @@ function render(){const a=apt();if(!a)return setup('Квартира не най
  app.innerHTML=`<div class=card><b>${a.name}</b><div class=small>${a.address||''}</div></div>
  <div class=nav><span onclick="month.setMonth(month.getMonth()-1);render()">&lt;</span><b>${mn[m]} ${y}</b><span onclick="month.setMonth(month.getMonth()+1);render()">&gt;</span></div>
  <div class=grid>${cells}</div>
- <h3>Бронирования</h3>${bs.length?bs.map(b=>`<div class=card><b>${b.guest}</b> · ${ru(b.checkin)} ${b.checkin_time||''} — ${ru(b.checkout)} ${b.checkout_time||''}<div class=small>${b.total} ₽ · предоплата ${b.prepay} ₽ · ${b.status}${b.deposit_paid?' · залог внесён':''}</div></div>`).join(''):'<p>Нет броней</p>'}
+ <h3>Бронирования</h3>${bs.length?bs.map(b=>`<div class=card><b>${b.guest}</b> · ${ru(b.checkin)} ${b.checkin_time||''} — ${ru(b.checkout)} ${b.checkout_time||''}<div class=small>${b.total} ₽ · предоплата ${b.prepay} ₽ · ${b.status}${b.deposit_paid?' · залог внесён':''}</div>
+ <button onclick="sendConfirm('${b.uuid}')">Отправить подтверждение гостю</button>
+ <button class=gray onclick="toggleDeposit('${b.uuid}')">${b.deposit_paid?'Снять отметку залога':'Залог внесён'}</button>
+ <button class=gray onclick="delBooking('${b.uuid}')">Удалить бронь</button></div>`).join(''):'<p>Нет броней</p>'}
  <h3>Новая бронь</h3><input id=g placeholder="Гость (имя)"><input id=ph placeholder="Телефон" type=tel>
  <label class=small>Заезд</label><input id=ci type=date><label class=small>Выезд</label><input id=co type=date>
  <button onclick="add()">Добавить бронь</button>
@@ -75,6 +78,17 @@ async function add(){const a=apt(),ci=$('ci').value,co=$('co').value,g=$('g').va
  DB.bookings.push({apt:a.id,uuid:crypto.randomUUID(),updated:Date.now(),guest:g,phone:$('ph').value,checkin:ci,checkout:co,
   checkin_time:'14:00',checkout_time:'12:00',status:'Подтверждена',comment:'',price:a.price,total:nights*a.price,prepay:0,deposit:a.deposit,guests:2,deposit_paid:0});
  try{await upload();render();}catch(e){alert('Ошибка отправки: '+e.message);}}
+function confirmText(b){const a=apt();return `Подтверждение бронирования\n\nЗдравствуйте, ${b.guest}!\nКвартира: ${a.name}\nАдрес: ${a.address||''}\nЗаезд: ${ru(b.checkin)} в ${b.checkin_time||'14:00'}\nВыезд: ${ru(b.checkout)} в ${b.checkout_time||'12:00'}\nСтоимость: ${b.total} ₽\nПредоплата: ${b.prepay} ₽\nОстаток к оплате: ${b.total-b.prepay} ₽\nЗалог: ${b.deposit} ₽ (возвращается после выезда)\n\nЖдём вас!`;}
+function sendConfirm(uuid){const b=DB.bookings.find(x=>x.uuid===uuid);const phone=(b.phone||'').replace(/[^0-9]/g,'');
+ const text=encodeURIComponent(confirmText(b));
+ if(phone)location.href='https://wa.me/'+phone+'?text='+text;
+ else if(navigator.share)navigator.share({text:confirmText(b)});else alert(confirmText(b));}
+async function toggleDeposit(uuid){const b=DB.bookings.find(x=>x.uuid===uuid);b.deposit_paid=b.deposit_paid?0:1;b.updated=Date.now();
+ try{await upload();render();}catch(e){alert('Ошибка: '+e.message);}}
+async function delBooking(uuid){if(!confirm('Удалить бронь?'))return;
+ DB.bookings=DB.bookings.filter(x=>x.uuid!==uuid);
+ DB.tombstones=DB.tombstones||[];DB.tombstones.push({uuid,kind:'bookings',deleted_at:Date.now()});
+ try{await upload();render();}catch(e){alert('Ошибка: '+e.message);}}
 async function sync(){$('st').textContent='Синхронизирую…';try{await download();render();}catch(e){$('st').textContent='Ошибка: '+e.message;}}
 (async()=>{if(S.bound&&S.token){try{await download();render();return;}catch(e){}}setup();})();
 </script></body></html>
