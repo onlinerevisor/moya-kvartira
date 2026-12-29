@@ -67,6 +67,9 @@ function render(){const a=apt();if(!a)return setup('Квартира не най
  <button onclick="sendConfirm('${b.uuid}')">Отправить подтверждение гостю</button>
  <button class=gray onclick="toggleDeposit('${b.uuid}')">${b.deposit_paid?'Снять отметку залога':'Залог внесён'}</button>
  <button class=gray onclick="delBooking('${b.uuid}')">Удалить бронь</button></div>`).join(''):'<p>Нет броней</p>'}
+ <h3>Клиенты</h3>${(()=>{const m={};bookings().forEach(b=>{const k=b.guest+'|'+(b.phone||'');m[k]=m[k]||{guest:b.guest,phone:b.phone||'',cnt:0,sum:0};m[k].cnt++;m[k].sum+=+b.total||0;});
+ const cs=Object.values(m).sort((x,y)=>x.guest<y.guest?-1:1);
+ return cs.length?cs.map(c=>`<div class=card><b>${c.guest}</b><div class=small>${c.phone} · броней: ${c.cnt} · всего ${c.sum} ₽</div></div>`).join(''):'<p>Нет клиентов</p>';})()}
  <h3>Новая бронь</h3><input id=g placeholder="Гость (имя)"><input id=ph placeholder="Телефон" type=tel>
  <label class=small>Заезд</label><input id=ci type=date><label class=small>Выезд</label><input id=co type=date>
  <button onclick="add()">Добавить бронь</button>
