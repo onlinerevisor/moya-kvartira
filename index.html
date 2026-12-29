@@ -87,7 +87,7 @@ async function add(){const a=apt(),ci=$('ci').value,co=$('co').value,g=$('g').va
  if(bookings().some(b=>ci<b.checkout&&co>b.checkin))return alert('Период пересекается с другой бронью');
  const nights=(new Date(co)-new Date(ci))/86400000;
  DB.bookings.push({apt:a.id,uuid:crypto.randomUUID(),updated:Date.now(),guest:g,phone:$('ph').value,checkin:ci,checkout:co,
-  checkin_time:'14:00',checkout_time:'12:00',status:'Подтверждена',comment:'',price:a.price,total:nights*a.price,prepay:0,deposit:a.deposit,guests:2,deposit_paid:0});
+  checkin_time:'14:00',checkout_time:'12:00',status:'Подтверждена',comment:'',price:a.price,total:nights*a.price,prepay:0,deposit:a.deposit,guests:2,deposit_paid:0,src:'client'});
  try{await upload();render();}catch(e){alert('Ошибка отправки: '+e.message);}}
 function confirmText(b){const a=apt();return `Подтверждение бронирования\n\nЗдравствуйте, ${b.guest}!\nКвартира: ${a.name}\nАдрес: ${a.address||''}\nЗаезд: ${ru(b.checkin)} в ${b.checkin_time||'14:00'}\nВыезд: ${ru(b.checkout)} в ${b.checkout_time||'12:00'}\nСтоимость: ${b.total} ₽\nПредоплата: ${b.prepay} ₽\nОстаток к оплате: ${b.total-b.prepay} ₽\nЗалог: ${b.deposit} ₽ (возвращается после выезда)\n\nЖдём вас!`;}
 function sendConfirm(uuid){const b=DB.bookings.find(x=>x.uuid===uuid);const phone=(b.phone||'').replace(/[^0-9]/g,'');
