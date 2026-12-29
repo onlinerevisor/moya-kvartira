@@ -46,6 +46,8 @@ function setup(msg){app.innerHTML=`<p>Введите данные, получе�
  <input id=t type=password placeholder="Токен GitHub" value="${S.token||''}">
  <input id=p type=password placeholder="Пароль синхронизации" value="${S.pass||''}">
  <input id=c placeholder="Код квартиры (8 символов)" autocapitalize=characters>
+ <input id=sc placeholder="Или вставьте код настройки">
+ <button onclick="applyCode()">Подключить по коду настройки</button>
  <button onclick="connect()">Подключить</button><p class=err>${msg||''}</p>
  <p class=small>На iPhone: откройте эту страницу в Safari, нажмите «Поделиться» → «На экран Домой» — появится иконка приложения.</p>`;}
 async function connect(){S.token=$('t').value.trim();S.pass=$('p').value;const code=$('c').value.trim().toLowerCase().replace(/-/g,'');
@@ -53,6 +55,12 @@ async function connect(){S.token=$('t').value.trim();S.pass=$('p').value;const c
   if(!a)return setup('Квартира с таким кодом не найдена');
   S.bound=a.uuid;localStorage.setItem('mk',JSON.stringify(S));render();
  }catch(e){setup('Ошибка: '+e.message);}}
+async function applyCode(){try{let t=$('sc').value.trim();if(t.startsWith('MK1:'))t=t.slice(4);
+ const o=JSON.parse(new TextDecoder().decode(b64d(t)));S.token=o.t;S.pass=o.p;
+ await download();const a=DB.apartments.find(a=>a.uuid.replace(/-/g,'').toLowerCase().startsWith(o.c.toLowerCase()));
+ if(!a)return setup('Квартира с таким кодом не найдена');
+ S.bound=a.uuid;localStorage.setItem('mk',JSON.stringify(S));render();
+}catch(e){setup('Неверный код настройки: '+e.message);}}
 function render(){const a=apt();if(!a)return setup('Квартира не найдена, подключитесь заново');
  const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),shift=(first.getDay()+6)%7;
  const bs=bookings();let cells='';
